@@ -1,11 +1,10 @@
-/node_modules
+node_modules/
 .env
+.env.*
+!.env.example
 **/.DS_Store
-env.js
-.privatekey
-/bin/.privatekey
-/settings/ContractAddresses.js
-yarn.lock
+coverage/
 dist/
 dist-pkg/
-screencaps/
+*.log
+tests/.tmp/

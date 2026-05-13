@@ -1,57 +1,37 @@
 {
-  "name": "@luckymachines/hexploration-cli",
-  "version": "0.0.1",
-  "description": "A CLI to play Hexploration",
-  "main": "dist/cli.cjs",
+  "name": "@luckymachines/xenovoya-cli",
+  "version": "1.0.0",
+  "description": "Cross-platform functional CLI for Xenovoya",
+  "type": "module",
+  "main": "src/cli.js",
   "bin": {
-    "@luckymachines/hexploration-cli": "bin/hexploration-cli",
-    "hexploration-cli": "dist/cli.cjs",
-    "hexploration-cli-local": "bin/hexploration-cli"
+    "@luckymachines/xenovoya-cli": "src/cli.js",
+    "xenovoya-cli": "src/cli.js"
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "import-addresses": "node scripts/import-addresses.js",
-    "build": "esbuild src/cli.js --bundle --platform=node --outfile=dist/cli.cjs --define:import.meta.url=__dirname --external:ref-napi --external:ffi-napi",
-    "play": "node dist/cli.cjs",
-    "package": "pkg . --options no-deprecation"
+    "start": "node src/cli.js",
+    "status": "node src/cli.js status",
+    "test": "node --test tests/*.test.js",
+    "smoke:read": "node tests/smoke-read-live.js",
+    "smoke:mock-write": "node --test tests/mock-write-flow.test.js",
+    "test:e2e:anvil": "node tests/e2e-anvil.js"
   },
   "keywords": [
     "cli",
-    "hexploration-cli",
-    "hexploration"
+    "xenovoya-cli",
+    "xenovoya"
   ],
   "author": "Max Meier",
-  "license": "GPL-3.0",
+  "license": "GPL-3.0-or-later",
   "dependencies": {
-    "@luckymachines/game-core": "^0.0.56",
-    "@metamask/sdk": "^0.2.4",
-    "arg": "^5.0.1",
-    "chalk": "^4.1.0",
-    "crypto": "^1.0.1",
-    "dotenv": "^16.0.3",
-    "esm": "^3.2.25",
-    "ethers": "^5.7.2",
-    "ffi-napi": "^4.0.3",
-    "inquirer": "^8.2.4",
-    "ref-napi": "^3.0.3",
-    "ref-struct-di": "^1.1.1",
-    "web3": "^1.7.3"
+    "commander": "^14.0.1",
+    "dotenv": "^17.3.1",
+    "viem": "^2.46.2"
   },
   "engines": {
-    "node": ">=18.15.0"
-  },
-  "pkg": {
-    "assets": [
-      "prebuilds/**/*.node",
-      "node_modules/ref-napi/**/*",
-      "node_modules/ffi-napi/**/*"
-    ],
-    "outputPath": "dist-pkg"
-  },
-  "devDependencies": {
-    "esbuild": "^0.18.19"
+    "node": ">=18.18.0"
   }
 }

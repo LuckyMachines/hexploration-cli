@@ -1,183 +1,122 @@
-import arg from "arg";
-import inquirer from "inquirer";
-import { runCLI } from "./main";
-import Contract from "./contract";
-import Provider from "./provider";
-import MetaMaskSDK from "@metamask/sdk";
+#!/usr/bin/env node
+import { Command } from "commander";
+import dotenv from "dotenv";
+import { resolveRuntimeOptions } from "./core/config.js";
+import { handleStatus } from "./commands/status.js";
 import {
-  detectOS,
-  setConsoleBufferHeightWindows,
-} from "./screenBufferSizeUtilities";
-let web3;
-let accounts;
-let summary;
-let playerSummary;
-let board;
-let registry;
+  handleGamesList,
+  handleGamesCreate,
+  handleGamesJoin
+} from "./commands/games.js";
+import { handleSubmitAction } from "./commands/actions.js";
+import { handleLoopTick } from "./commands/loop.js";
+import { handleGameWatch } from "./commands/watch.js";
+import { handlePlayerInfo } from "./commands/player.js";
+import { handleMapSnapshot } from "./commands/map.js";
+import { handleInteractive } from "./commands/interactive.js";
 
-function parseArgumentsIntoOptions(rawArgs) {
-  const args = arg(
-    {
-      "--newGame": Boolean,
-      "--adminMode": Boolean,
-      "--showGas": Boolean,
-      "-n": "--newGame",
-      "-a": "--adminMode",
-      "-g": "--showGas",
-    },
-    {
-      argv: rawArgs.slice(2),
-    }
-  );
-  return {
-    newGame: args["--newGame"] || false,
-    adminMode: args["--adminMode"] || false,
-    gameID: args._[0],
-    walletIndex: args._[1],
-    showGas: args["--showGas"] || false,
+dotenv.config({ quiet: true });
+
+const program = new Command();
+
+program
+  .name("xenovoya-cli")
+  .description("Cross-platform functional CLI for the latest Xenovoya contracts")
+  .option("--hex-root <path>", "path to local xenovoya repo")
+  .option("--network <name>", "network key from deployments.json", "sepolia")
+  .option("--rpc-url <url>", "RPC URL for the selected network")
+  .option("--private-key <hex>", "private key for write commands")
+  .option("--json", "output machine-readable JSON", false);
+
+function withRuntime(handler) {
+  return async (commandOptions) => {
+    const context = resolveRuntimeOptions(program.opts());
+    await handler(context, commandOptions);
   };
 }
 
-async function promptForMissingOptions(options) {
-  if (options.newGame) {
-    return {
-      ...options,
-      gameID: 0,
-    };
-  }
+program
+  .command("status")
+  .description("Show environment, contract wiring, active games, and optional game status")
+  .option("--game-id <id>", "game ID for detailed status")
+  .action(withRuntime(handleStatus));
 
-  let availableGames = await summary.methods
-    .getAvailableGames(board._address, registry._address)
-    .call();
+const games = program.command("games").description("Game creation and registration commands");
 
-  const questions = [];
-  if (!options.gameID && availableGames.gameIDs.length > 0) {
-    questions.push({
-      type: "number",
-      name: "gameID",
-      message: "Which game ID shall we play?",
-      default: 0,
-    });
-    console.log("Available games:");
-    let gameData = [];
-    for (let i = 0; i < availableGames.gameIDs.length; i++) {
-      gameData.push({
-        "Game ID": availableGames.gameIDs[i].toString(),
-        Players: `${availableGames.currentRegistrations[i]} / ${availableGames.maxPlayers[i]}`,
-      });
-    }
-    console.table(gameData);
-    const answers = await inquirer.prompt(questions);
-    return {
-      ...options,
-      gameID: answers.gameID,
-      newGame: false,
-    };
-  } else if (options.gameID) {
-    return {
-      ...options,
-      gameID: options.gameID,
-    };
-  } else {
-    return {
-      ...options,
-      newGame: true,
-    };
-  }
-}
+games.command("list").description("List joinable games").action(withRuntime(handleGamesList));
 
-const sdk = new MetaMaskSDK({
-  shouldShimWeb3: false,
-  showQRCode: true,
-  dappMetadata: {
-    name: "Hexploration",
-    url: "https://luckymachines.io",
-  },
+games
+  .command("create")
+  .description("Create a new game")
+  .option("--players <count>", "number of players (1-4)", "4")
+  .action(withRuntime(handleGamesCreate));
+
+games
+  .command("join")
+  .description("Register current wallet for a game")
+  .requiredOption("--game-id <id>", "game ID")
+  .action(withRuntime(handleGamesJoin));
+
+const actions = program.command("actions").description("Submit gameplay actions");
+
+actions
+  .command("submit")
+  .description("Submit an action for the current submission phase")
+  .requiredOption("--game-id <id>", "game ID")
+  .requiredOption("--action <name>", "Idle|Move|SetupCamp|BreakDownCamp|Dig|Rest|Help")
+  .option("--options <csv>", "comma-separated options payload")
+  .option("--left-hand <item>", "left hand item", "")
+  .option("--right-hand <item>", "right hand item", "")
+  .option("--skip-checks", "skip submission-phase and already-submitted checks", false)
+  .action(withRuntime(handleSubmitAction));
+
+const loop = program.command("loop").description("Automation helpers");
+
+loop
+  .command("tick")
+  .description("Run one service tick (VRF + upkeep progression)")
+  .option(
+    "--max-gameplay-cycles <count>",
+    "max gameplay performUpkeep cycles in one tick",
+    "2"
+  )
+  .action(withRuntime(handleLoopTick));
+
+const game = program.command("game").description("Game runtime utilities");
+
+game
+  .command("watch")
+  .description("Watch game state over time")
+  .requiredOption("--game-id <id>", "game ID")
+  .option("--interval <seconds>", "poll interval in seconds", "5")
+  .option("--iterations <count>", "number of checks; 0 means until Ctrl+C", "0")
+  .option("--show-unchanged", "emit every check, not only state changes", false)
+  .option("--json-lines", "emit one JSON object per line", false)
+  .action(withRuntime(handleGameWatch));
+
+const player = program.command("player").description("Player-centric utilities");
+
+player
+  .command("info")
+  .description("Show per-player state for a game")
+  .requiredOption("--game-id <id>", "game ID")
+  .option("--player <address>", "player address (defaults to current wallet)")
+  .action(withRuntime(handlePlayerInfo));
+
+const map = program.command("map").description("Board and map utilities");
+
+map
+  .command("snapshot")
+  .description("Render an ASCII map snapshot")
+  .requiredOption("--game-id <id>", "game ID")
+  .action(withRuntime(handleMapSnapshot));
+
+program
+  .command("interactive")
+  .description("Launch interactive CLI mode")
+  .action(withRuntime(handleInteractive));
+
+program.parseAsync(process.argv).catch((err) => {
+  console.error(err.message || err);
+  process.exitCode = 1;
 });
-const metamask_ethereum = sdk.getProvider();
-
-// console.log("metamask_ethereum", metamask_ethereum);
-const startMetamask = async () => {
-  const accounts = await metamask_ethereum.request({
-    method: "eth_requestAccounts",
-    params: [],
-  });
-};
-
-export async function cli(args) {
-  // Choose network
-  let questions = [
-    {
-      type: "list",
-      name: "whichNetwork",
-      message: "Which network?",
-      choices: ["mumbai", "sepolia", "godwoken_test"],
-      default: "mumbai",
-    },
-  ];
-  const answers = await inquirer.prompt(questions);
-  let network = answers.whichNetwork;
-
-  let options = parseArgumentsIntoOptions(args);
-  //console.log("Wallet Index:", options.walletIndex);
-
-  //console.log("Option:", options);
-  await startWithMetaMask(options, network);
-}
-
-const startWithMetaMask = async (options, network) => {
-  // connect to metamask
-  await startMetamask();
-  web3 = await Provider(metamask_ethereum);
-  // accounts = await web3.eth.getAccounts();
-  summary = await Contract(network, "summary", web3);
-  playerSummary = await Contract(network, "playerSummary", web3);
-  board = await Contract(network, "board", web3);
-  registry = await Contract(network, "registry", web3);
-
-  options = await promptForMissingOptions(options);
-  try {
-    await runCLI(options, metamask_ethereum, network);
-  } catch (err) {
-    if (
-      err.message ==
-      "MetaMask is not connected/installed, please call eth_requestAccounts to connect first."
-    ) {
-      console.log("MetaMask disconnected. Please reconnect.");
-      await startWithMetaMask(options, network);
-    } else {
-      console.log(err.message);
-      await startWithoutMetaMask(options, network);
-    }
-  }
-};
-
-const startWithoutMetaMask = async (options, network) => {
-  try {
-    await runCLI(options, metamask_ethereum, network);
-  } catch (err) {
-    if (
-      err.message ==
-      "MetaMask is not connected/installed, please call eth_requestAccounts to connect first."
-    ) {
-      console.log("MetaMask disconnected. Please reconnect.");
-      await startWithMetaMask(options, network);
-    } else {
-      console.log(err.message);
-      startWithoutMetaMask(options, network);
-    }
-  }
-};
-
-if (detectOS() === "windows") {
-  //console.log("we are on windows");
-  setConsoleBufferHeightWindows(100);
-} else {
-  //console.log("not on windows");
-}
-
-//start this ourselves in packaged thing!)
-// console.log("SHOULD START CLI!!");
-let args = process.argv;
-// console.log("args", args);
-cli(args);
