@@ -11,6 +11,12 @@
   "publishConfig": {
     "access": "public"
   },
+  "files": [
+    "src",
+    "docs",
+    "README.md",
+    "CROSS_PLATFORM.md"
+  ],
   "scripts": {
     "start": "node src/cli.js",
     "status": "node src/cli.js status",
