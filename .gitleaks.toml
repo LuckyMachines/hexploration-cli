@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Well-known disposable Anvil key used only by the isolated local E2E chain"
+paths = [
+  '''(?:^|/)tests/e2e-anvil\.js$''',
+]
